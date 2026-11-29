@@ -11,7 +11,7 @@ SECRET_KEY = os.environ["SECRET_KEY"]
 DEBUG = os.environ.get("DEBUG") == "1"
 
 # 10.0.2.2 is how the Android emulator reaches this machine. EXTRA_HOSTS
-# lets a real phone on the same wifi use this machine's LAN address.
+# adds a real phone's LAN address locally, and the hosted address in production.
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "10.0.2.2"] + [
     host for host in os.environ.get("EXTRA_HOSTS", "").split(",") if host
 ]
@@ -40,6 +40,8 @@ DATABASES = {
         "PASSWORD": os.environ["DB_PASSWORD"],
         "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
         "PORT": os.environ.get("DB_PORT", "5432"),
+        # Hosted databases require an encrypted connection, local PostgreSQL does not.
+        "OPTIONS": {"sslmode": os.environ.get("DB_SSLMODE", "prefer")},
     }
 }
 
@@ -66,8 +68,11 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=90),
 }
 
-# Local development runs over plain http, production must not.
-SECURE_SSL_REDIRECT = not DEBUG
+# The host ends the HTTPS connection at its own proxy and forwards plain http,
+# so without the header Django would redirect every request to https forever.
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 USE_TZ = True
